@@ -25,11 +25,11 @@ $featureMap = @{
   directml = @("gpu-directml")
   vulkan   = @("gpu-webgpu", "wgpu-lyon")
 }
-# CLI tidak punya feature gpu-cuda/gpu-directml/gpu-webgpu; pakai feature
-# fframes yang setara agar build CLI tidak gagal karena feature tak dikenal.
+# CLI tidak punya feature gpu-cuda/gpu-directml/gpu-webgpu. Varian CUDA/DirectML
+# memakai CLI CPU (video/caption tetap jalan); akselerasi GPU ada di Tauri/ASR.
 $cliFeatureMap = @{
   cpu      = @()
-  cuda     = @("gpu-nvidia")
+  cuda     = @()
   directml = @()
   vulkan   = @("wgpu-lyon")
 }
