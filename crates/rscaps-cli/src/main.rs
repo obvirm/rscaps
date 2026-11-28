@@ -143,6 +143,29 @@ enum Cmd {
         #[arg(long)]
         hwaccel: Option<String>,
     },
+    /// Transkripsi audio native (whisper-spike in-process)
+    Transcribe {
+        /// File audio/video (didecode ffmpeg)
+        audio: PathBuf,
+        /// Model: tiny | base | small | medium | large | turbo
+        #[arg(long, default_value = "base")]
+        model: String,
+        /// Quantization: q8 | q4 | q4f16 | int8 | uint8 | fp16 | fp32 | bnb4
+        #[arg(long, default_value = "q8")]
+        quant: String,
+        /// Bahasa (kode ISO, mis. en/id) atau auto
+        #[arg(long, default_value = "auto")]
+        lang: String,
+        /// Backend ASR: auto | cpu | cuda | dml | vulkan | boost
+        #[arg(short = 'a', long = "asr", default_value = "auto")]
+        asr: String,
+        /// Folder berisi ffmpeg/ffprobe (atau PATH)
+        #[arg(long)]
+        ffmpeg_dir: Option<PathBuf>,
+        /// Tulis hasil JSON ke file (default: stdout)
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+    },
     /// API server localhost (job render + progress)
     Serve {
         /// Alamat bind
@@ -218,6 +241,23 @@ fn main() -> Result<()> {
             legacy_hw_encode: hw_encode,
             legacy_hw_encoder: &hw_encoder,
             hwaccel: hwaccel.as_deref(),
+        }),
+        Cmd::Transcribe {
+            audio,
+            model,
+            quant,
+            lang,
+            asr,
+            ffmpeg_dir,
+            out,
+        } => cmd_transcribe(CmdTranscribeArgs {
+            audio: &audio,
+            model: &model,
+            quant: &quant,
+            lang: &lang,
+            asr: &asr,
+            ffmpeg_dir: ffmpeg_dir.as_deref(),
+            out: out.as_deref(),
         }),
         Cmd::Serve { bind, port } => cmd_serve(&bind, port),
     }
@@ -513,6 +553,73 @@ fn render_png(
 }
 
 // ── render (burn-in) ───────────────────────────────────────────────────────
+
+struct CmdTranscribeArgs<'a> {
+    audio: &'a Path,
+    model: &'a str,
+    quant: &'a str,
+    lang: &'a str,
+    asr: &'a str,
+    ffmpeg_dir: Option<&'a Path>,
+    out: Option<&'a Path>,
+}
+
+fn cmd_transcribe(args: CmdTranscribeArgs<'_>) -> Result<()> {
+    #[cfg(not(feature = "asr"))]
+    {
+        let _ = args;
+        bail!("build ini tanpa feature `asr`; build dengan --features asr (atau asr-cuda/asr-directml/asr-webgpu)");
+    }
+    #[cfg(feature = "asr")]
+    {
+        let mode = match args.asr {
+            "auto" => None,
+            "cpu" => Some("off"),
+            "cuda" => Some("cuda"),
+            "dml" => Some("full"),
+            "vulkan" => Some("vulkan"),
+            "boost" => Some("cuda"),
+            other => bail!("ASR backend tidak dikenal: {other}"),
+        };
+        unsafe {
+            match mode {
+                Some(mode) => std::env::set_var("RSCAPS_GPU_MODE", mode),
+                None => std::env::remove_var("RSCAPS_GPU_MODE"),
+            }
+            if args.asr == "boost" {
+                std::env::set_var("RSCAPS_GPU_BOOST", "1");
+            } else {
+                std::env::remove_var("RSCAPS_GPU_BOOST");
+            }
+        }
+
+        let ffmpeg = tool_bin("ffmpeg", args.ffmpeg_dir)
+            .map_err(|e| anyhow::anyhow!("ffmpeg: {e}"))?;
+        let samples = whisper_spike::native::load_audio(args.audio, Some(&ffmpeg))
+            .map_err(|e| anyhow::anyhow!("audio: {e}"))?;
+        let dir = whisper_spike::policy::models_dir_for(args.model, args.quant)
+            .join(whisper_spike::policy::model_dir(args.model, args.quant));
+        let mut engine = whisper_spike::native::NativeEngine::load(args.model, &dir, args.quant)
+            .map_err(|e| anyhow::anyhow!("model {dir:?}: {e}"))?;
+        let (segments, text) = engine
+            .transcribe_windows(&samples, args.lang, &mut |_f, _stage| {})
+            .map_err(|e| anyhow::anyhow!("transkripsi: {e}"))?;
+        let json = serde_json::json!({
+            "text": text,
+            "segments": segments.iter().map(|s| serde_json::json!({
+                "start": s.start, "end": s.end, "text": s.text,
+            })).collect::<Vec<_>>(),
+        });
+        let raw = serde_json::to_string_pretty(&json)?;
+        if let Some(out) = args.out {
+            std::fs::write(out, &raw)?;
+            eprintln!("selesai → {} · {} segmen", out.display(), segments.len());
+        } else {
+            println!("{raw}");
+        }
+        Ok(())
+    }
+}
 
 struct CmdRenderArgs<'a> {
     cap: &'a str,

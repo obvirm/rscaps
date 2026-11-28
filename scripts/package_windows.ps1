@@ -9,6 +9,7 @@ param(
   [string]$TargetDir = "target/package",
   [string]$CudaRuntimeDir = "",
   [string]$DawnDll = "",
+  [string]$OrtRuntimeDir = "",
   [switch]$SkipBuild
 )
 
@@ -28,10 +29,10 @@ $featureMap = @{
 # CLI tidak punya feature gpu-cuda/gpu-directml/gpu-webgpu. Varian CUDA/DirectML
 # memakai CLI CPU (video/caption tetap jalan); akselerasi GPU ada di Tauri/ASR.
 $cliFeatureMap = @{
-  cpu      = @()
-  cuda     = @()
-  directml = @()
-  vulkan   = @("wgpu-lyon")
+  cpu      = @("asr")
+  cuda     = @("asr", "asr-cuda")
+  directml = @("asr", "asr-directml")
+  vulkan   = @("asr", "asr-webgpu", "wgpu-lyon")
 }
 
 function Build-Variant([string]$variant) {
@@ -88,6 +89,24 @@ function Stage-Variant([string]$variant) {
     Get-ChildItem $CudaRuntimeDir -Filter *.dll -ErrorAction SilentlyContinue |
       Copy-Item -Destination $stage
   }
+  # Provider DLL dinamis ORT (CLI/Tauri memuatnya saat runtime).
+  $ortDir = $OrtRuntimeDir
+  if (-not $ortDir) {
+    $ortRoot = Join-Path $env:LOCALAPPDATA "ort.pyke.io\dfbin\x86_64-pc-windows-msvc"
+    if (Test-Path $ortRoot) {
+      $ortDir = Get-ChildItem $ortRoot -Directory -Recurse -ErrorAction SilentlyContinue |
+        Where-Object { Test-Path (Join-Path $_.FullName "onnxruntime_providers_shared.dll") } |
+        Select-Object -First 1 -ExpandProperty FullName
+    }
+  }
+  if ($ortDir -and (Test-Path $ortDir)) {
+    foreach ($pattern in @("onnxruntime_providers_shared.dll", "onnxruntime_providers_cuda.dll", "DirectML.dll")) {
+      $p = Join-Path $ortDir $pattern
+      if (Test-Path $p) { Copy-Item $p $stage -Force }
+    }
+  } elseif ($variant -eq "cuda") {
+    Write-Warning "[package] provider CUDA ORT tidak ditemukan; ASR CUDA akan gagal. Pakai -OrtRuntimeDir <dir>."
+  }
   if ($variant -eq "vulkan") {
     $dawn = if ($DawnDll) { $DawnDll } else { $env:RSCAPS_DAWN_DLL }
     if ($dawn -and (Test-Path $dawn)) {
@@ -108,6 +127,11 @@ function Stage-Variant([string]$variant) {
 }
 
 New-Item -ItemType Directory -Force $OutDir | Out-Null
+if (-not $SkipBuild) {
+  Write-Host "[package] build studio/dist"
+  & npx vite build
+  if ($LASTEXITCODE -ne 0) { throw "build studio/dist gagal" }
+}
 foreach ($v in $Variants) {
   if (-not $SkipBuild) { Build-Variant $v }
   Stage-Variant $v

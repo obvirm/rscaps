@@ -56,12 +56,12 @@
 
   const captionBackends = $state<BackendOption[]>([
     { value: "auto", label: "Auto (lock satu kandidat)", enabled: true, reason: null },
-    { value: "tiny-skia", label: "CPU — tiny-skia (paritas web)", enabled: true, reason: null },
+    { value: "tiny-skia", label: "Native CPU — tiny-skia", enabled: true, reason: null },
     { value: "skia-gpu", label: "Skia GPU (Vulkan)", enabled: true, reason: null },
     { value: "skia-cpu", label: "Skia CPU", enabled: true, reason: null },
     { value: "fframes", label: "FFrames streaming", enabled: true, reason: null },
     { value: "fframes-pipeline", label: "FFrames pipeline penuh", enabled: true, reason: null },
-    { value: "wgpu-lyon", label: "WebGPU — wgpu + lyon (experimental)", enabled: false, reason: "build tanpa wgpu-lyon" },
+    { value: "wgpu-lyon", label: "Native GPU — wgpu + lyon (experimental)", enabled: false, reason: "build tanpa wgpu-lyon" },
   ]);
 
   const encodeBackends = $state<BackendOption[]>([

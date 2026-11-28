@@ -4501,6 +4501,7 @@ dependencies = [
  "serde_json",
  "svgr",
  "tokio",
+ "whisper-spike",
 ]
 
 [[package]]

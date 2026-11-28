@@ -46,7 +46,7 @@
   }
   const asrBackends = $state<AsrOption[]>([
     { value: "auto", label: "Auto (lock EP build)", enabled: true, reason: null },
-    { value: "cpu", label: "CPU", enabled: true, reason: null },
+    { value: "cpu", label: "Native CPU", enabled: true, reason: null },
     { value: "cuda", label: "CUDA", enabled: true, reason: null },
     { value: "dml", label: "DirectML", enabled: true, reason: null },
     { value: "vulkan", label: "Vulkan", enabled: true, reason: null },
@@ -219,7 +219,7 @@
             </p>
           {:else}
             <select id="np-backend" class="select" bind:value={backend}>
-              <option value="cpu">CPU</option>
+              <option value="cpu">Web CPU</option>
               <option value="webgpu">WebGPU</option>
             </select>
             <p class="hint">

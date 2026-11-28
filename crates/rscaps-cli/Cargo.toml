@@ -31,6 +31,8 @@ fframes = { version = "1.2.1-rc.38", default-features = false, features = ["cpu_
 axum = "0.8"
 fframes_skia_renderer = { version = "1.2.1-rc.38", optional = true, features = ["vulkan"] }
 caption-wgpu = { path = "../caption-wgpu", optional = true }
+# ASR native in-process (sama dengan Tauri `transcribe_native`).
+whisper-spike = { path = "../whisper-spike", optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
 serde = { version = "1", features = ["derive"] }
 rayon = "1"
@@ -47,6 +49,11 @@ default = []
 # memakai engine yang sama → output konsisten).
 gpu-skia = ["dep:fframes_skia_renderer"]
 wgpu-lyon = ["dep:caption-wgpu"]
+# ASR native: `rscaps transcribe`. Varian GPU memilih EP saat build.
+asr = ["dep:whisper-spike"]
+asr-cuda = ["asr", "whisper-spike/gpu-cuda"]
+asr-directml = ["asr", "whisper-spike/gpu-directml"]
+asr-webgpu = ["asr", "whisper-spike/gpu-webgpu"]
 gpu-nvidia = ["fframes/nvidia"]
 gpu-qsv = ["fframes/qsv"]
 gpu-vaapi = ["fframes/vaapi"]
