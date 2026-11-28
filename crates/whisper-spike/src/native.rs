@@ -526,9 +526,9 @@ impl NativeEngine {
         };
         let (encoder, decoder) = match make_sessions(mode) {
             Ok(pair) => pair,
+            // Backend GPU eksplisit tidak boleh turun diam-diam ke CPU.
             Err(e) if mode != "off" => {
-                eprintln!("GPU session gagal ({e}) — fallback CPU");
-                make_sessions("off")?
+                return Err(format!("GPU session {mode} gagal: {e}").into());
             }
             Err(e) => return Err(e),
         };
